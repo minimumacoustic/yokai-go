@@ -1,12 +1,16 @@
 package main
 
 import (
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-  "github.com/gin-contrib/cors"
-  "github.com/google/uuid"
-  
 )
 
 
@@ -33,20 +37,43 @@ func initDB() {
   
 }
 
-
+var upgrader = websocket.Upgrader{
+ ReadBufferSize:  1024,
+ WriteBufferSize: 1024,
+ CheckOrigin: func(r *http.Request) bool {
+        origin := r.Header.Get("Origin")
+        return origin == "http://localhost:5173" 
+ },
+}
 
 func getAll(c *gin.Context) {
-  var yokaiList []Mononoke 
-  result := db.Order("id ASC").Find(&yokaiList)
-  if result.Error != nil {
-     c.JSON(500, gin.H { 
-      "error": "Failed to fetch yokai list",
-      "details": result.Error.Error(),})
-      return
+  conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
+  if err != nil {
+   log.Printf("Upgrade error: %v", err)
+   return
   }
-  c.JSON(200, gin.H{
+   defer conn.Close()
+  for {
+    var yokaiList []Mononoke 
+    result := db.Order("id ASC").Find(&yokaiList)
+
+    if result.Error != nil {
+      conn.WriteJSON(gin.H{"error": "Database error"})
+      break
+    }
+
+    err := conn.WriteJSON(gin.H{
         "data": yokaiList,
     })
+        
+    if err != nil {
+        log.Printf("Client disconnected: %v", err)
+        break 
+    }
+
+
+    time.Sleep(time.Second)
+  } 
 }
 
 func catch(c *gin.Context) {
@@ -54,7 +81,7 @@ func catch(c *gin.Context) {
     
     var yokai Mononoke
     
-    // Поиск и обновление в одном запросе
+    
     uuidValue, err := uuid.Parse(id)
     if err != nil {
         c.JSON(400, gin.H{"error": "Invalid UUID format"})
@@ -67,7 +94,7 @@ func catch(c *gin.Context) {
         return
     }
     
-    // Обновляем статус
+    
     yokai.Status = !yokai.Status
     db.Save(&yokai)
     
@@ -84,12 +111,12 @@ func main() {
   router := gin.Default()
   router.Use(cors.New(cors.Config{
     AllowOrigins: []string{"http://localhost:5173"},
-    AllowMethods: []string{"GET", "PUT"},
+    AllowMethods: []string{"PUT"},
     AllowHeaders: []string{"Content-Type"},
   }))
 
-  router.GET("api/get_all", getAll)
-  router.PUT("api/catch/:id", catch)
+  router.GET("ws://localhost:5173/api/get_all", getAll)
+  router.PUT("/api/catch/:id", catch)
   router.Run(":8080")
 } 
 
