@@ -1,0 +1,43 @@
+package middleware
+  
+import (
+	"strings"
+	"net/http"
+	"github.com/golang-jwt/jwt"
+	"github.com/gin-gonic/gin"
+)
+
+
+var JwtSecret = []byte("We_have_a_secret228")
+
+func AuthMiddleware() gin.HandlerFunc {
+    return func(c *gin.Context) {
+        // 1. Берем заголовок Authorization
+        authHeader := c.GetHeader("Authorization")
+        if authHeader == "" {
+            c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization header is required"})
+            c.Abort() // Останавливаем запрос здесь
+            return
+        }
+
+        // 2. Ожидаем формат "Bearer <token>"
+        tokenString := strings.TrimPrefix(authHeader, "Bearer ") // нужен пробел после
+
+        // 3. Парсим и валидируем токен
+        token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
+            return JwtSecret, nil // Тот самый секрет из функции login
+        })
+
+        if err != nil || !token.Valid {
+            c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
+            c.Abort()
+            return
+        }
+
+        // 4. Достаем ID пользователя из токена и сохраняем в контекст Gin
+        claims, _ := token.Claims.(jwt.MapClaims)
+        c.Set("userID", claims["sub"]) 
+
+        c.Next() // Идем дальше к основной функции (например, CreateSpirit)
+    }
+}
