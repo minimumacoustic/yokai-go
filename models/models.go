@@ -1,16 +1,20 @@
 package models
 
 import (
+	"log"
+	"os"
+
 	"github.com/google/uuid"
-  "gorm.io/gorm"
-  "gorm.io/driver/postgres"
+	"github.com/lpernett/godotenv"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 
 var DB *gorm.DB
 
 type Mononoke struct {
-  ID uuid.UUID `gorm:"type:uuid;default:uuid_generate_v4()" json:"id"`
+  ID uuid.UUID `gorm:"type:uuid;default:gen_random_uuid()" json:"id"`
   Name  string `json:"name"`
   Level string `json:"level"`
   Location string `json:"location"`
@@ -18,20 +22,28 @@ type Mononoke struct {
 }
 
 type User struct {
-  ID uuid.UUID `gorm:"type:uuid;default:uuid_generate_v4()" json:"id"`
+  ID uuid.UUID `gorm:"type:uuid;default:gen_random_uuid()" json:"id"`
   Name string `json:"name" gorm:"unique;not null"`
   PasswordHash string `json:"-"`
 }
 
 func InitDB() {
-  dsn := "host=localhost user=pashtet password=1488 dbname=go_db port=5432"
+
+  e := godotenv.Load()
+  if e != nil {
+    log.Fatal("Error loading .env file")
+  }
+
+  db_dsn := os.Getenv("DB_DSN")
+  dsn := db_dsn
+
   var err error
   DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
   if err != nil {
     panic("failed to connect database")
   }
 
-  err = DB.AutoMigrate(&User{})
+  err = DB.AutoMigrate(&User{}, &Mononoke{})
   if err != nil {
     panic("failed to migrate database")
   }
