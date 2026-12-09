@@ -3,14 +3,27 @@ package middleware
 import (
 	"strings"
 	"net/http"
+    "log"
+    "os"
 	"github.com/golang-jwt/jwt"
 	"github.com/gin-gonic/gin"
+    "github.com/lpernett/godotenv"
 )
 
-
-var JwtSecret = []byte("We_have_a_secret228")
+var JwtSecret []byte
 
 func AuthMiddleware() gin.HandlerFunc {
+
+    e := godotenv.Load()
+    if e != nil {
+        log.Fatal("Error loading .env file")
+    }
+
+    secret := os.Getenv("JWT_SECRET")
+
+
+    JwtSecret = []byte(secret)
+
     return func(c *gin.Context) {
         // 1. Берем заголовок Authorization
         authHeader := c.GetHeader("Authorization")
